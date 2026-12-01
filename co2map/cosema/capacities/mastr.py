@@ -630,6 +630,18 @@ def get_pp_MaStr(
         "DatumBeginnVorlaeufigenOderEndgueltigenStilllegung",
     ]
 
+    # Pre-filter in SQL with the same conditions that get applied in pandas
+    # further down (activated, commissioning date set, capacity >= threshold,
+    # net capacity falling back to gross), so rows that would be dropped anyway
+    # never get loaded (about a quarter of the rows, less memory and run time).
+    # The pandas filters stay as they are; this only removes rows earlier.
+    threshold_kw = float(config["MaStr"]["capacity threshold"]) * 1000
+    prefilter_sql = (
+        f"""WHERE "EinheitSystemstatus" = 'Aktiviert'"""
+        f""" AND "Inbetriebnahmedatum" IS NOT NULL"""
+        f""" AND COALESCE("Nettonennleistung", "Bruttoleistung") >= {threshold_kw}"""
+    )
+
     # Load powerplant data from MaStr for specific technology groups
     # Use dask parallelization to increase data loading
     pp_data = []
@@ -647,7 +659,7 @@ def get_pp_MaStr(
 
         pp_data.append(
             delayed(pd.read_sql)(
-                sql=f"SELECT {columns_sql} FROM {table_name}",
+                sql=f"SELECT {columns_sql} FROM {table_name} {prefilter_sql}",
                 con=mastr_engine,
                 parse_dates=select_date_columns,
             )
