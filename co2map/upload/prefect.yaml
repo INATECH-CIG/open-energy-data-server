@@ -1,0 +1,35 @@
+# Prefect deployments for the co2map uploads. Not deployed yet, see README.md.
+name: co2map-upload
+
+pull:
+  - prefect.deployments.steps.git_clone:
+      id: clone-step
+      repository: https://github.com/INATECH-CIG/open-energy-data-server
+      branch: main
+  - prefect.deployments.steps.pip_install_requirements:
+      directory: "{{ clone-step.directory }}/co2map/upload"
+      requirements_file: requirements.txt
+
+definitions:
+  work_pool: &work_pool
+    name: local-pool
+    job_variables:
+      env:
+        PREFECT_LOGGING_EXTRA_LOGGERS: common
+
+deployments:
+  - name: transfer-mastr
+    entrypoint: co2map/upload/flows.py:transfer_mastr_flow
+    work_pool: *work_pool
+
+  - name: mastr-refresh
+    entrypoint: co2map/upload/flows.py:mastr_refresh_flow
+    work_pool: *work_pool
+
+  - name: transfer-capacities
+    entrypoint: co2map/upload/flows.py:transfer_capacities_flow
+    work_pool: *work_pool
+
+  - name: transfer-demand-reg-factors
+    entrypoint: co2map/upload/flows.py:transfer_demand_reg_factors_flow
+    work_pool: *work_pool

@@ -17,3 +17,8 @@ shapes
 config.yml
 data/pgadmin
 data/open-data-ha
+
+# co2map: large local-only inputs and logs
+co2map/inputs/
+co2map/logs/
+co2map/regionalisierung/data/

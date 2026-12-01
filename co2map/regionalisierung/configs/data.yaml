@@ -1,0 +1,68 @@
+state_codes:
+  Schleswig-Holstein: "DEF"
+  Hamburg: "DE6"
+  Niedersachsen: "DE9"
+  Bremen: "DE5"
+  Nordrhein-Westfalen: "DEA"
+  Hessen: "DE7"
+  Rheinland-Pfalz: "DEB"
+  Baden-Württemberg: "DE1"
+  Bayern: "DE2"
+  Saarland: "DEC"
+  Berlin: "DE3"
+  Brandenburg: "DE4"
+  Mecklenburg-Vorpommern: "DE8"
+  Sachsen: "DED"
+  Sachsen-Anhalt: "DEE"
+  Thüringen: "DEG"
+
+nuts1_to_state:
+  "DEF": "SH"
+  "DE6": "HH"
+  "DE9": "NI"
+  "DE5": "HB"
+  "DEA": "NW"
+  "DE7": "HE"
+  "DEB": "RP"
+  "DE1": "BW"
+  "DE2": "BY"
+  "DEC": "SL"
+  "DE3": "BE"
+  "DE4": "BB"
+  "DE8": "MV"
+  "DED": "SN"
+  "DEE": "ST"
+  "DEG": "TH"
+
+month_names:
+  1: Januar
+  2: Februar
+  3: März
+  4: April
+  5: Mai
+  6: Juni
+  7: Juli
+  8: August
+  9: September
+  10: Oktober
+  11: November
+  12: Dezember
+
+
+code_to_nuts:
+  "01": DEF
+  "02": DE6
+  "03": DE9
+  "04": DE5
+  "05": DEA
+  "06": DE7
+  "07": DEB
+  "08": DE1
+  "09": DE2
+  "10": DEC
+  "11": DE3
+  "12": DE4
+  "13": DE8
+  "14": DED
+  "15": DEE
+  "16": DEG

@@ -151,11 +151,11 @@ services:
       - "${METABASE_PORT}:3000"
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.metabase-${COMPOSE_PROJECT_NAME}.rule=Host(`${METABASE_DOMAIN}`)"
-      - "traefik.http.routers.metabase-${COMPOSE_PROJECT_NAME}.entrypoints=websecure"
-      - "traefik.http.routers.metabase-${COMPOSE_PROJECT_NAME}.tls=true"
-      - "traefik.http.routers.metabase-${COMPOSE_PROJECT_NAME}.tls.certresolver=letsencrypt"
-      - "traefik.http.services.metabase-${COMPOSE_PROJECT_NAME}.loadbalancer.server.port=3000"
+      - "traefik.http.routers.metabase.rule=Host(`${METABASE_DOMAIN}`)"
+      - "traefik.http.routers.metabase.entrypoints=websecure"
+      - "traefik.http.routers.metabase.tls=true"
+      - "traefik.http.routers.metabase.tls.certresolver=letsencrypt"
+      - "traefik.http.services.metabase.loadbalancer.server.port=3000"
     environment:
       MB_DB_TYPE: postgres
       MB_DB_DBNAME: metabaseappdb
@@ -187,7 +187,6 @@ services:
       POSTGRES_DB: metabaseappdb
       POSTGRES_PASSWORD: ${POSTGRES_METABASE_PW}
 
-
   flow-tracing-visualization:
     image: git.to-v.de/tobi/flow-dashboard:latest
     restart: unless-stopped
@@ -204,6 +203,55 @@ services:
       - default
       - proxy
 
+  grafana:
+    user: root
+    image: grafana/grafana-oss:latest
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD}
+      READONLY_PW: ${READONLY_PW}
+    volumes:
+      - ./data/grafana:/var/lib/grafana
+      - ./data/provisioning/grafana/datasources:/etc/grafana/provisioning/datasources
+      - ./data/provisioning/grafana/dashboardproviders:/etc/grafana/provisioning/dashboards
+      - ./data/provisioning/grafana/dashboards:/var/lib/grafana/dashboards
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.grafana.rule=PathPrefix(`/`)"
+      - "traefik.http.routers.grafana.entrypoints=grafana"
+      - "traefik.http.services.grafana.loadbalancer.server.port=3000"
+    depends_on:
+      - open-data-17
+    networks:
+      - default
+      - proxy
+
+  co2map:
+    build:
+      context: ./co2map
+      dockerfile: Dockerfile
+    container_name: oeds-co2map
+    restart: unless-stopped
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      - open-data-17
+    volumes:
+      - ./co2map:/app
+      - ./data/co2map-static-inputs:/app/inputs
+      - ./data/co2map-secrets/gurobi.lic:/app/gurobi.lic:ro
+    environment:
+      DB_HOST: ${CO2MAP_DB_HOST}
+      DB_PORT: ${CO2MAP_DB_PORT}
+      DB_NAME: ${CO2MAP_DB_NAME}
+      DB_USER: ${CO2MAP_DB_USER}
+      DB_PASSWORD: ${CO2MAP_DB_PASSWORD}
+      ENTSOE_API_KEY: ${ENTSOE_API_KEY}
+      CDSAPI_KEY: ${CDSAPI_KEY}
+      GRB_LICENSE_FILE: /app/gurobi.lic
+      LOG_LEVEL: INFO
+
 volumes:
   prefect_postgres_data:
   metabase_postgres_data:
@@ -213,3 +261,4 @@ networks:
   proxy:
     external: true
     name: proxy
+
