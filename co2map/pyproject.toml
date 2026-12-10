@@ -28,6 +28,10 @@ pyyaml = "^6.0"
 xarray = "2024.3.0"
 dask = "^2024.7"
 pypsa = "^0.26.3"
+# pypsa 0.26 imports six without declaring it; it used to arrive via
+# python-dateutil, which dropped it in 3.0 (container failed with
+# ModuleNotFoundError: six).
+six = "^1.16.0"
 pyomo = "^6.6.1"
 entsoe-py = "^0.7.0"
 APScheduler = "^3.10.4"

@@ -29,10 +29,10 @@ RUN pip install poetry
 
 # Copied separately from the rest of the source so `poetry install` is only
 # re-run (and re-cached) when dependencies actually change, not on every
-# code edit. poetry.lock is intentionally excluded from the later `COPY . /app`
-# (see .dockerignore) so it can't overwrite the lock file poetry writes here
-# with a possibly stale one from the build context.
-COPY pyproject.toml poetry.lock* /app/
+# code edit. poetry.lock must be in the build context: without it poetry
+# resolves the newest versions at build time, and a new python-dateutil
+# release silently removed six, which pypsa needs.
+COPY pyproject.toml poetry.lock /app/
 RUN poetry install --no-root --only main
 
 COPY . /app
