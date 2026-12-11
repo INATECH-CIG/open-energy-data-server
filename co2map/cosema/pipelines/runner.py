@@ -116,6 +116,19 @@ def run_pipeline(
             overwrite=True,
         )
 
+    # In with_per_unit mode the regionalization cuts the window to the last
+    # hour with per-unit data (regional_split.py), so reg_demand/reg_generation
+    # end there. Cut it here once so the intensities use the same window --
+    # otherwise they expect one hour more than was regionalized (per-unit
+    # downloads are [start, end), the intensity index is [start, end]) and
+    # fail with "Length of values (168) does not match length of index (169)".
+    if reg_mode == "with_per_unit" and (run_regionalization or run_intensities):
+        available_per_unit = db_client.check_per_unit_data(start=start, end=end)
+        if len(available_per_unit) == 0:
+            logger.warning(f"No per-unit data for {start} - {end}, skipping regionalization and intensities.")
+            return
+        end = min(end, available_per_unit[-1])
+
     if run_regionalization:
         calculate_regionalized_gen_and_demand(
             start=start, end=end, db_client=db_client, mode=reg_mode
