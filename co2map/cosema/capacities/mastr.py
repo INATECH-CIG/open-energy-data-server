@@ -46,7 +46,8 @@ CONFIG_PATH = "config.yaml"
 
 # Load configurations
 def load_config(config_path):
-    with open(config_path, "r") as f:
+    # utf-8 explicitly: Windows would read the state names (ü) as cp1252
+    with open(config_path, "r", encoding="utf-8") as f:
         return yaml.safe_load(f)
 
 
@@ -104,13 +105,15 @@ def _get_postcodes(crs):
     return postcodes
 
 
-def _clean_default_data(pp_data, gen_types, decommissioning_date):
+def _clean_default_data(pp_data, gen_types, decommissioning_date, state_points=None):
     """
     Function to clean the default data that is the same for all energy carrier
     fields in the MaStr. This includes cleaning location, types, capacity,
     commissioning and decommissioning data
     :pp_data dataframe: data to clean
     :gen_types dataframe: specific mapping of carrier names
+    :state_points dict: Bundesland name -> point inside that state, used as
+        location for units without coordinates and postcode (None: drop them)
     :return: postcodes
     """
 
@@ -161,6 +164,24 @@ def _clean_default_data(pp_data, gen_types, decommissioning_date):
     # Get location of each generation unit based on longitude, latitude or plz data
     # drop from the total data set all data where no location information is given
     # use uniform labeling (x, y, postcode)
+
+    # Since the export of 2026-12-10 the MaStR leaves out coordinates and
+    # postcode of most large power plants (about 85 of 97 GW combustion), only
+    # Bundesland is still given. Place those units on a point inside their
+    # state, so they still count for the per-state sums.
+    if state_points is not None and "Bundesland" in pp_data.columns:
+        no_location = (
+            (pp_data["Laengengrad"].isnull() | pp_data["Breitengrad"].isnull())
+            & pp_data["Postleitzahl"].isnull()
+        )
+        points = pp_data.loc[no_location, "Bundesland"].map(state_points).dropna()
+        pp_data.loc[points.index, "Laengengrad"] = points.map(lambda p: p.x)
+        pp_data.loc[points.index, "Breitengrad"] = points.map(lambda p: p.y)
+        if no_location.sum() > len(points):
+            logger.warning(
+                f"{no_location.sum() - len(points)} units without location and known "
+                "Bundesland are dropped"
+            )
 
     missing_locations = pp_data[
         (pp_data["Laengengrad"].isnull()) | (pp_data["Breitengrad"].isnull())
@@ -510,6 +531,35 @@ def _add_region_information(pp_data, shapefiles, closest=False):
     return region_ids
 
 
+# The state shapes have no city states; their units count for the state
+# around them (Hamburg lies between SH and NI and is put to SH).
+CITY_STATE_TO_STATE = {
+    "Berlin": "Brandenburg",
+    "Bremen": "Niedersachsen",
+    "Hamburg": "Schleswig-Holstein",
+}
+
+
+def _get_state_points(regions):
+    """
+    Map each Bundesland name (as in the MaStR) to a point inside its state
+    shape, city states to the point of the state around them.
+    :regions geoseries: state shapes indexed by NUTS id
+    :return: dict
+    """
+    nuts_by_state = {v[3:]: k[3:] for k, v in config["nuts2_to_state"].items()}
+    points = regions.representative_point()
+    state_points = {
+        name: points[nuts_by_state[abbr]]
+        for name, abbr in config["states"].items()
+        if nuts_by_state.get(abbr) in points.index
+    }
+    for city, state in CITY_STATE_TO_STATE.items():
+        if state in state_points:
+            state_points[city] = state_points[state]
+    return state_points
+
+
 def get_pp_MaStr(
     regions,
     default_decommissioning_date="2045-01-01",
@@ -526,6 +576,7 @@ def get_pp_MaStr(
     update_regions=False,
     closest=False,
     capacity_columns_only=False,
+    locate_by_state=False,
 ):
     """
     Main function in which all the loading, updating and cleaning of the pp
@@ -540,6 +591,9 @@ def get_pp_MaStr(
         (type, capacity, location, status and dates) and skip names, addresses,
         EIC, solar orientation and hub height -- these never reach the capacity
         files but take most of the memory for millions of solar units
+    :locate_by_state bool: keep units without coordinates and postcode by
+        placing them inside their Bundesland (fine for per-state sums, too
+        coarse for the VRE weather grid)
     :return: pp_data
     """
 
@@ -600,6 +654,8 @@ def get_pp_MaStr(
         "DatumBeginnVorlaeufigenOderEndgueltigenStilllegung",
         "EinheitSystemstatus",
     ]
+    if locate_by_state:
+        desired_columns.append("Bundesland")
     if capacity_columns_only:
         descriptive_columns = {
             "Land",
@@ -691,8 +747,22 @@ def get_pp_MaStr(
     # Use the unique SEE MastrNr as identifier
     pp_data = pp_data.rename(columns={"EinheitMastrNummer": "SEE"}).set_index("SEE")
 
+    # The MaStR renamed these catalog values (export of 2026-12-10); map them
+    # back to the names mastr_gen_types knows, otherwise no unit counts as wind.
+    if "WindAnLandOderAufSee" in pp_data.columns:
+        pp_data["WindAnLandOderAufSee"] = pp_data["WindAnLandOderAufSee"].replace(
+            {
+                "Windenergie an Land": "Windkraft an Land",
+                "Windenergie auf See": "Windkraft auf See",
+            }
+        )
+
+    state_points = _get_state_points(regions) if locate_by_state else None
+
     # Clean the default data that is for all energy carriers given
-    pp_data = _clean_default_data(pp_data, gen_types, default_decommissioning_date)
+    pp_data = _clean_default_data(
+        pp_data, gen_types, default_decommissioning_date, state_points
+    )
 
     # Clean specific data that is not given for all energy carriers given
     # (only names, solar orientation and hub height -- not needed for capacities)
@@ -790,6 +860,7 @@ def calculate_total_capacities_for_cosema(
         update_regions=True,
         closest=True,
         capacity_columns_only=True,
+        locate_by_state=True,
     )
 
     powerplants_vre = get_pp_MaStr(
