@@ -72,10 +72,9 @@ def preprocess_gen_per_unit(per_unit_data, start, end):
         data=0.0,
     )
 
-    # inclusive="left": per-unit data covers the half-open interval [start, end)
-    # (e.g. 672 hourly points for a 28-day month) -- date_range's default
-    # (inclusive on both ends) would be off by one, so len(temp) == len(index)
-    # below would never match and no per-unit capacity would ever get credited.
+    # Hourly grid [start, end). A unit's capacity is credited (taken out of the
+    # leftover distribution) only if it has a value at every hour of this grid,
+    # see the check below.
     index = pd.date_range(start=start, end=end, freq="H", inclusive="left")
 
     for keys, values in per_unit_data.items():
@@ -114,7 +113,11 @@ def preprocess_gen_per_unit(per_unit_data, start, end):
         if len(temp) == 1:
             continue
 
-        if len(temp) == len(index):
+        # Check completeness on the hourly grid instead of comparing lengths:
+        # query_per_unit_gen reads [start, end] (one row more than the grid)
+        # and some units also report quarter-hour values, so a length check
+        # never matched and no capacity was ever credited.
+        if temp[eic].reindex(index).notna().all():
             capacity = matching_id_EIC.loc[
                 matching_id_EIC["eic_code_block"] == eic, "capacity"
             ].values[0]
